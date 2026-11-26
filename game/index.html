@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Valley — Ring Run</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #10182e; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
+  #game { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .panel {
+    position: absolute; background: rgba(8, 14, 30, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 10px;
+    padding: 8px 14px; backdrop-filter: blur(2px);
+  }
+  .panel .label { font-size: 11px; letter-spacing: 2px; color: #9db4d8; }
+  .panel .big { font-size: 34px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .panel .sub { font-size: 13px; color: #cfe0f5; font-variant-numeric: tabular-nums; }
+  #alt-panel { top: 14px; left: 14px; min-width: 130px; }
+  #alt-panel.danger { border-color: #ff4444; box-shadow: 0 0 0 2px rgba(255, 68, 68, 0.5); }
+  #alt-panel.danger .big { color: #ff6b6b; }
+  #compass-panel { top: 14px; left: 50%; transform: translateX(-50%); width: 300px; text-align: center; }
+  #compass-panel .big { font-size: 26px; }
+  #compass-strip { position: relative; height: 26px; margin-top: 4px; overflow: hidden; }
+  #compass-strip .tick { position: absolute; top: 0; width: 2px; height: 9px; background: #cfe0f5; transform: translateX(-1px); }
+  #compass-strip .tick.major { height: 14px; background: #fff; }
+  #compass-strip .tick-label { position: absolute; top: 14px; font-size: 10px; color: #fff; transform: translateX(-50%); }
+  #compass-strip .needle { position: absolute; top: 0; width: 2px; height: 26px; background: #ffb020; transform: translateX(-1px); }
+  #speed-panel { top: 14px; right: 14px; min-width: 130px; text-align: right; }
+  #speed-panel .bar { height: 8px; background: rgba(255,255,255,0.18); border-radius: 4px; margin-top: 6px; overflow: hidden; }
+  #speed-panel .bar i { display: block; height: 100%; background: #ffb020; }
+  #fuel-panel { bottom: 14px; left: 14px; min-width: 220px; }
+  #fuel-panel .bar { height: 10px; background: rgba(255,255,255,0.18); border-radius: 5px; margin: 6px 0 4px; overflow: hidden; }
+  #fuel-panel .bar i { display: block; height: 100%; background: #34c759; }
+  #fuel-panel .bar i.low { background: #ff4444; }
+  #score-panel { bottom: 14px; right: 14px; min-width: 130px; text-align: right; }
+  #banner {
+    position: absolute; top: 150px; left: 50%; transform: translateX(-50%);
+    background: rgba(8, 14, 30, 0.8); border: 1px solid rgba(255, 176, 32, 0.6);
+    color: #ffd98a; font-size: 18px; font-weight: 700; padding: 8px 18px;
+    border-radius: 8px; opacity: 0; transition: opacity 0.25s;
+  }
+  #banner.show { opacity: 1; }
+  #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 12, 26, 0.45); }
+  #overlay.show { display: flex; }
+  .card { background: rgba(10, 18, 38, 0.92); border: 1px solid rgba(255,255,255,0.25); border-radius: 16px; padding: 32px 44px; text-align: center; max-width: 560px; }
+  .card h1 { font-size: 40px; letter-spacing: 4px; }
+  .card h2 { font-size: 32px; letter-spacing: 3px; color: #ffd98a; }
+  .card.crash h2 { color: #ff6b6b; }
+  .card p { margin-top: 12px; font-size: 16px; line-height: 1.5; color: #dbe7f5; }
+  .card .controls { font-size: 14px; color: #9db4d8; }
+  .card .press { margin-top: 18px; font-weight: 800; color: #7ee2a8; animation: pulse 1.4s infinite; }
+  .card .sub { color: #ffd98a; font-weight: 700; }
+  .card .row { display: flex; justify-content: space-between; gap: 40px; margin-top: 8px; font-size: 15px; }
+  .card .final-score { font-size: 26px; font-weight: 800; color: #fff; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="panel" id="alt-panel">
+    <div class="label">ALTITUDE</div>
+    <div class="big"><span id="alt">700</span> <span style="font-size:18px">ft</span></div>
+    <div class="sub" id="vspeed">+0 fpm</div>
+  </div>
+  <div class="panel" id="compass-panel">
+    <div class="big" id="heading">000° N</div>
+    <div id="compass-strip"></div>
+  </div>
+  <div class="panel" id="speed-panel">
+    <div class="label">SPEED</div>
+    <div class="big"><span id="speed">120</span> <span style="font-size:18px">kts</span></div>
+    <div class="sub">Throttle</div>
+    <div class="bar"><i id="throttle-fill" style="width:70%"></i></div>
+  </div>
+  <div class="panel" id="fuel-panel">
+    <div class="label">FUEL — <span id="fuel-text">100%</span> &nbsp;·&nbsp; RINGS <span id="rings">0/8</span></div>
+    <div class="bar"><i id="fuel-fill" style="width:100%"></i></div>
+  </div>
+  <div class="panel" id="score-panel">
+    <div class="label">SCORE</div>
+    <div class="big" id="score">0</div>
+    <div class="sub">Time <span id="time">0:00</span></div>
+  </div>
+  <div id="banner"></div>
+</div>
+<div id="overlay"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
